@@ -33,7 +33,7 @@ export default defineNuxtConfig({
 | Import | Gives | Runs in |
 |---|---|---|
 | `@nuxt-layers/site-hosting` | Nuxt layer: request handling, HTTP routes, `useSiteHosting`, pages and components | Nuxt |
-| `@nuxt-layers/site-hosting/contracts` | All public types, `SITE_HOSTING_ERRORS`, `SITE_HOSTING_PERMISSIONS`, `SITE_HOSTING_SETTINGS`, `LIMITS` | Server and browser |
+| `@nuxt-layers/site-hosting/contracts` | All public types, `SITE_HOSTING_ERRORS`, `SITE_HOSTING_PERMISSIONS`, `SITE_HOSTING_SETTINGS`, `LIMITS` and the evidence, diagnostic, measure and notice definitions | Server and browser |
 | `@nuxt-layers/site-hosting/server` | `composeSiteHosting`, `useSiteHostingNitro`, provider adapters. No Nuxt import except in `useSiteHostingNitro` | Server |
 | `@nuxt-layers/site-hosting/testing` | `createSiteHostingSubstitute` | Tests only |
 | `@nuxt-layers/site-hosting/migrations` | `runSiteHostingMigrations(pool, options): Promise<string[]>` | Operator |
@@ -152,7 +152,7 @@ export type WorkloadOperation = 'declareInstallationHosting' | 'getDesiredRoutes
   | 'runDueWork' | 'relay' | 'applyDisposition'
 export interface ProcedurePort {
   check(input: { action: SiteHostingPermission; operation: string; scope: SiteScope; recordId: string
-    revision: Revision; commandId: Uuid; inputDigest: string }): Promise<'not-required' | 'complete' | 'pending' | 'unknown'>
+    revision: Revision; commandId: Uuid; inputDigest: string; approvalReference?: string }): Promise<'not-required' | 'complete' | 'pending' | 'unknown'>
 }
 export interface ConstraintPort {
   check(input: { operation: string; scope: SiteScope; recordId: string; commandId?: Uuid }): Promise<'permitted' | 'refused' | 'unknown'>
@@ -169,7 +169,7 @@ export type Category = 'invalid' | 'unauthenticated' | 'forbidden' | 'not_found'
   | 'unavailable' | 'internal' | 'unclassified'
 ```
 
-`ProcedurePort` answers only for the exact command: `complete` proceeds, `pending` and `unknown` refuse with `procedure-required`; it is consulted for `domains:publish`, `domains:transfer`, platform domain, name rule and hold changes. `ConstraintPort` is consulted before activation, release, transfer, export and disposition; `refused` gives `held`, `unknown` gives `dependency-unavailable`. `SiteHostingService` is the interface formed by the methods in [Operations](#operations); `SiteHostingErrorCode` is the suffix list in [Errors](#errors); `Catalogue` is Error Normalisation's type.
+`ProcedurePort` answers only for the exact command: `complete` proceeds, `pending` and `unknown` refuse with `procedure-required`; it is consulted for `domains:publish`, `domains:transfer`, platform domain, name rule and hold changes. `ConstraintPort` is consulted before activation, release, transfer, export and disposition; `refused` gives `held`, `unknown` gives `dependency-unavailable`. `SiteHostingService` is the interface formed by the methods in [Operations](#operations); `Catalogue` is Error Normalisation's type.
 
 `composeSiteHosting` rejects with `SiteHostingCompositionError { code: 'not-configured' | 'dependency-unavailable'; problems: readonly string[] }` and leaves nothing composed when a required port is missing, the schema is incompatible, the database role can bypass row security, a declaration is invalid, or installation hostnames are duplicated or invalid. It never falls back to memory.
 
@@ -394,7 +394,7 @@ export interface HistoryEntry {
 ### Commands, queries and results
 
 ```ts
-export interface CommandBase { commandId: Uuid }                      // caller-generated
+export interface CommandBase { commandId: Uuid; approvalReference?: string }   // commandId is caller-generated
 export type Versioned = CommandBase & { expectedRevision: Revision }  // revision of the record being changed
 export type CommandResult<T> =
   | { commandId: Uuid; outcome: 'committed' | 'unchanged'; record: T }
@@ -599,6 +599,11 @@ export interface SiteHostingError {
   field?: string; rule?: HostnameRule; limit?: number; retryAfterSeconds?: number; correlationId: Uuid
 }
 export declare const SITE_HOSTING_ERRORS: Catalogue   // Error Normalisation: schemaVersion 1, source 'site-hosting', revision '1'
+export type SiteHostingErrorCode = 'invalid-input' | 'hostname-invalid' | 'hostname-not-allowed' | 'unauthenticated'
+  | 'access-denied' | 'step-up-required' | 'not-found' | 'already-exists' | 'name-unavailable' | 'revision-conflict'
+  | 'command-conflict' | 'invalid-state' | 'proof-required' | 'primary-choice-required' | 'procedure-required' | 'held'
+  | 'transfer-code-invalid' | 'limit-reached' | 'rate-limited' | 'dns-unavailable' | 'dependency-unavailable'
+  | 'evidence-unavailable' | 'not-configured' | 'outcome-unknown' | 'internal'
 ```
 
 Each definition's `inputCode` is the suffix. `not-found` covers both absent and inaccessible records. Parameters are limited to the caller's own field, rule, limit and retry time. An unrecognised provider or dependency failure uses Error Normalisation's generic result. A failed proof is a successful check with a negative result, not an error.
@@ -650,17 +655,63 @@ No token, code, label or person is ever included.
 
 ### Evidence, notices and diagnostics
 
-`EvidenceAssertion` is `{ action, outcome: 'attempted' | 'denied' | 'committed' | 'uncertain', actorRef, assurance, scope, recordId, revision, hostname?, reasonCode?, correlationId, occurredAt }`. Actions have the prefix `site-hosting.`.
+```ts
+export interface EvidenceAssertion {
+  eventId: Uuid                                   // stable; reused on every retry
+  action: `site-hosting.${string}`                // from the tier table below
+  outcome: 'attempted' | 'denied' | 'committed' | 'uncertain'
+  actorRef: string | null; assurance: 'aal1' | 'aal2' | null; scope: SiteScope
+  recordType: 'site' | 'domain' | 'platform-domain' | 'name-rule' | 'hold' | 'contest'
+  recordId: string; revision: Revision | null; hostname?: Hostname; reasonCode?: string
+  correlationId: Uuid; occurredAt: Instant; observedAt: Instant
+}
+export interface NoticeRequest {
+  kind: 'verified' | 'activated' | 'proof-failing' | 'certificate-attention' | 'hold-placed' | 'hold-lifted'
+    | 'contested' | 'transfer-completed' | 'released'
+  scope: SiteScope; claimId: Uuid; hostname: Hostname; revision: Revision
+  recipientsWith: 'site-hosting.domains:manage'; path: string      // never a token or code
+  dedupeKey: string; correlationId: Uuid; occurredAt: Instant; expiresAt: Instant   // 7 days later
+}
+export interface DiagnosticEntry {
+  eventId: Uuid; code: `site-hosting.${DiagnosticCode}`; severity: 'info' | 'warning' | 'error' | 'critical'
+  operation: string; occurredAt: Instant; scopeRef?: string; claimId?: Uuid; correlationId?: Uuid
+  attempt?: number; durationMs?: number                            // never a token, code, header, credential or body
+}
+export type DiagnosticCode = 'check.indeterminate' | 'check.blocked-target' | 'authority.untrusted' | 'resolution.stale'
+  | 'resolution.unavailable' | 'route.apply-failed' | 'route.observation-rejected' | 'certificate.attention'
+  | 'work.overdue' | 'lifecycle.reconcile-failed' | 'rate.limited' | 'integrity.violation' | 'start.refused'
+```
 
-| Tier | Actions |
-|---|---|
-| Standard | `claim.created`, `claim.cancelled`, `claim.expired`, `proof.changed`, `site.created`, `site.changed`, `data.imported`, `data.exported` |
-| Controlled | `domain.activated`, `domain.released`, `domain.moved`, `domain.paused`, `domain.resumed`, `primary.changed`, `hold.placed`, `hold.lifted`, `hostname.looked-up`, `name-rule.changed`, `platform-domain.changed`, `contest.changed`, `action.denied`, `recovery.applied` |
-| Critical | `domain.transferred`, `contest.adjudicated`. Refused unless `capture` of the attempt answers `confirmed` |
+Evidence actions, with the prefix `site-hosting.`:
 
-`NoticeRequest` is `{ kind: 'verified' | 'activated' | 'proof-failing' | 'certificate-attention' | 'hold-placed' | 'hold-lifted' | 'contested' | 'transfer-completed' | 'released', scope, claimId, hostname, recipientsWith: 'site-hosting.domains:manage', path, dedupeKey, occurredAt }`. It carries a link path, never a token or code, and delivery changes no state.
+| Tier | Actions | Audit family |
+|---|---|---|
+| `standard` | `claim.created`, `claim.cancelled`, `claim.expired`, `proof.changed`, `site.created`, `site.changed` | 4 |
+| `standard` | `data.imported`, `data.exported` | 8 |
+| `controlled` | `domain.activated`, `domain.released`, `domain.moved`, `domain.paused`, `domain.resumed`, `primary.changed`, `name-rule.changed`, `platform-domain.changed`, `contest.changed`, `recovery.applied` | 4 |
+| `controlled` | `hold.placed`, `hold.lifted`, `hostname.looked-up`, `action.denied` | 11 |
+| `critical` | `domain.transferred`, `contest.adjudicated`; refused unless `capture` of the attempt answers `confirmed` | 4 |
 
-`DiagnosticEntry` is `{ code, severity, scopeRef?, claimId?, correlationId?, attempt?, durationMs? }`, with codes `site-hosting.` followed by `check.indeterminate`, `check.blocked-target`, `authority.untrusted` (sampled), `resolution.stale`, `resolution.unavailable`, `route.apply-failed`, `route.observation-rejected`, `certificate.attention`, `work.overdue`, `lifecycle.reconcile-failed`, `rate.limited`, `integrity.violation` or `start.refused`. No token, code, header, credential or response body is ever included.
+`authority.untrusted` diagnostics are sampled. `/contracts` exports `SITE_HOSTING_EVIDENCE`, `SITE_HOSTING_DIAGNOSTICS`, `SITE_HOSTING_MEASURES` and `SITE_HOSTING_NOTICES`: the definitions of these actions, codes, measure names and notice kinds, for registration with the owners below.
+
+### Binding the optional ports
+
+The ports are Site Hosting's own, so no provider is a package dependency. `/server` exports the adapters below; a host supplies each with the composed provider and only the values that are that provider's own registration facts. An adapter maps every refusal, unknown and failure as such and never turns one into success.
+
+| Port | Adapter | Provider operation and mapping |
+|---|---|---|
+| `evidence` | `auditEvidence(audit, event)` | Audit `submit` with an `AuditAssertion`: `sourceEventId` = `eventId`; `type` = `action`, `version` 1; `target` = `{owner: 'site-hosting', type: 'site-hosting.' + recordType, id: recordId}`; `uncertain` → `unconfirmed`; facts `hostname`, `reasonCode`, `revision`. Actor, scope and assurance come from Audit's `resolveProducer`, never the assertion. `accepted` → `confirmed`; `pending`, `rejected`, `uncertain` → `unknown`, `unavailable` keep their meaning |
+| `diagnostics` | `loggingDiagnostics(logging, policies)` | Logging `submit`; `warning` → `warn`, `critical` → `fatal`; the host passes the retention, disclosure and preservation policy references |
+| `signals` | `observabilitySignals(recorder)` | Observability `Recorder.record(name, value, attributes)`; `SITE_HOSTING_MEASURES` gives the instruments to register |
+| `events` | `queueEvents(transport, source)` | Message Queue `handoff`. Claim: `producer` `site-hosting`; `eventId`, `eventType`, `schemaVersion` 1, `occurredAt`; `committedAt` = `recordedAt`; `purpose` `site-hosting.lifecycle`; payload the event; `scope` is `installation`, or `tenant` with the owning group, with resource `site-hosting.site`. `accepted`, `duplicate` → `accepted` |
+| `notices` | `notificationsNotices(notifications)` | Notifications intake. `purpose` `site-hosting.<kind>`; source resource the domain and its revision; recipients the audience `site-hosting.domain-managers` of the owning group or installation; parameters `hostname`, `path`; `idempotencyKey` = `dedupeKey`. The host's `AudiencePort` answers that audience from Authorisation |
+| `procedure` | `governedProcedure(policy, workflow)` | Policy evaluation of the exact operation: confirmed absence of a binding rule → `not-required`; a current approved Workflow or Policy outcome matching operation, subject revision, `commandId` and digest → `complete`; a current unfinished one → `pending`; anything else → `unknown`. `approvalReference` identifies the case |
+| `constraints` | `legalConstraints(legal, privacy?)` | Legal Compliance qualified constraints: `permitted`, `not-applicable` → `permitted`; `restricted` → `refused`; otherwise `unknown`. A scope the provider cannot represent is `unknown` |
+| `maintenance` | none needed | `tasks` already has Scheduler's `{ name, every, run }` shape, `every` in seconds |
+| `settings` | `configurationSettings(configuration)` | Configuration effective read of the `SITE_HOSTING_SETTINGS` keys, atomically; an incomplete or unqualified snapshot is invalid |
+| Privacy custodian | `privacySourceOwner(binding)` | Satisfies Privacy `SourceOwnerPort`: `coverage` declares sites, claims, history and command results; `request` calls `applyDisposition` with the task reference, mapping `anonymise` → `minimise`, `erase` and export unchanged; `retain`, `restrict` and `review` are refused as unsupported; `outcome` and `reconcile` return the recorded result |
+
+A provider's published target may be narrower than a Site Hosting need, for example without installation scope. The adapter then answers unavailable or unknown for that case, with the effect given in [Host passes](#host-passes). Each binding is proved against the accepted provider release before it is relied on.
 
 ## Permissions
 
