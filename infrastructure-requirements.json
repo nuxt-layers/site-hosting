@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "artefact": "site-hosting",
+  "requirements": [
+    {
+      "id": "application-postgresql",
+      "kind": "postgresql",
+      "port": "SiteHostingOptions.database",
+      "contract": "CONTRACT.md",
+      "compatibility": "PostgreSQL 18; pg-compatible pool; owner schema site_hosting; separate migration and runtime roles without superuser or BYPASSRLS; row-level security; durable tables; point-in-time recovery (DB-01)",
+      "optional": false,
+      "failureBehavior": "Refuse changes as unavailable and report no success; resolution serves the last snapshot only within the outage grace, then refuses."
+    },
+    {
+      "id": "trusted-time",
+      "kind": "utc-synchronisation",
+      "port": "SiteHostingOptions.clock",
+      "contract": "CONTRACT.md",
+      "compatibility": "Qualified current UTC under UTC-01, supplied by the host; elapsed bounds use monotonic time",
+      "optional": false,
+      "failureBehavior": "Refuse time-dependent changes; resolution continues only within its snapshot bounds."
+    },
+    {
+      "id": "https-ingress",
+      "kind": "ingress",
+      "port": "DeploymentDeclaration.ingressTargets and trustedProxies",
+      "contract": "CONTRACT.md",
+      "compatibility": "HTTPS termination at the declared public targets that preserves the Host value and overwrites forwarding headers from an explicit proxy chain; exact-host routing and no default site (SH-01, SEC-02)",
+      "optional": false,
+      "failureBehavior": "Untrusted or conflicting forwarding values are refused; unconfirmed names are not activated and live names are marked degraded."
+    },
+    {
+      "id": "validating-dns",
+      "kind": "dns-resolution",
+      "port": "DeploymentDeclaration.resolvers",
+      "contract": "CONTRACT.md",
+      "compatibility": "DNSSEC-validating recursive resolvers reachable from the application, returning bounded answers with TTLs",
+      "optional": false,
+      "failureBehavior": "Checks are indeterminate and never count against a name before the maximum proof age; no name is verified without proof."
+    },
+    {
+      "id": "route-certificate-provider",
+      "kind": "route-provider",
+      "port": "SiteHostingBinding.routes",
+      "contract": "CONTRACT.md",
+      "compatibility": "Automated or operator-run workload with a verified identity that applies the desired route plan, issues certificates for exact hostnames and reports observations",
+      "optional": false,
+      "failureBehavior": "Pending activations wait and are flagged after 24 hours; live names keep resolving and are marked degraded."
+    },
+    {
+      "id": "workload-identity",
+      "kind": "workload-identity",
+      "port": "SiteHostingOptions.workloads",
+      "contract": "CONTRACT.md",
+      "compatibility": "Verified, purpose-bound, expiring context for the route provider, due work, lifecycle and disposition callers; required in managed mode",
+      "optional": false,
+      "failureBehavior": "Refuse the server-only operation as access denied."
+    },
+    {
+      "id": "http-proof-egress",
+      "kind": "egress",
+      "port": "DeploymentDeclaration (proof-http-enabled)",
+      "contract": "CONTRACT.md",
+      "compatibility": "Outbound HTTPS to vetted public addresses only, with connection pinning, no redirects and no access to private or link-local ranges",
+      "optional": true,
+      "failureBehavior": "The HTTP check is indeterminate; the DNS method is unaffected.",
+      "absenceBehavior": "Keep the HTTP proof method disabled; names are verified by DNS."
+    },
+    {
+      "id": "private-listener",
+      "kind": "private-listener",
+      "port": "SiteHostingBinding.routes.checkCertificateEligibility",
+      "contract": "CONTRACT.md",
+      "compatibility": "Network listener not reachable from public clients for the certificate eligibility adapter",
+      "optional": true,
+      "failureBehavior": "Answer unknown; the provider must not issue on that answer.",
+      "absenceBehavior": "No HTTP eligibility adapter is mounted; the provider uses the route plan."
+    }
+  ]
+}
