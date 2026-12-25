@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/site-hosting",
+  "version": "0.1.0-target",
+  "classification": "platform",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "SiteHosting",
+      "contractVersion": "1",
+      "interfaces": [
+        "site-registry",
+        "hostname-claim",
+        "domain-verification",
+        "site-binding",
+        "hostname-resolution",
+        "route-reconciliation",
+        "site-hosting-http",
+        "site-hosting-events",
+        "site-hosting-tasks",
+        "settings-declaration",
+        "privacy-custodian",
+        "report-source",
+        "error-definitions",
+        "site-hosting-presentation",
+        "help-resources",
+        "internationalisation-resources"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "capability": "Clock",
+      "contractVersion": "1",
+      "optional": false,
+      "purpose": "Current time and temporal arithmetic. All modes."
+    },
+    {
+      "capability": "ErrorNormalisation",
+      "contractVersion": "1",
+      "optional": false,
+      "purpose": "Canonical safe error definitions and normalisation. All modes."
+    },
+    {
+      "capability": "UUIDGenerator",
+      "contractVersion": "1",
+      "optional": false,
+      "purpose": "Record, command and event identifiers. All modes."
+    },
+    {
+      "capability": "Cryptographic",
+      "contractVersion": "1",
+      "optional": false,
+      "purpose": "Transfer code digests. All modes."
+    },
+    {
+      "capability": "Authentication",
+      "contractVersion": "2",
+      "optional": false,
+      "purpose": "Verified caller assertion. Managed mode; absent in resolution-only mode, where management is refused."
+    },
+    {
+      "capability": "Authorisation",
+      "contractVersion": "5",
+      "optional": false,
+      "purpose": "Permission registration and access decisions. Managed mode; management is refused without it."
+    },
+    {
+      "capability": "Identity",
+      "contractVersion": "2",
+      "optional": false,
+      "purpose": "Group standing, directory facts and lifecycle events. Managed mode; changes are refused without it."
+    },
+    {
+      "capability": "Scheduler",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Runs due work. A host timer may be used instead; with neither, new activations are refused."
+    },
+    {
+      "capability": "Configuration",
+      "contractVersion": "2",
+      "optional": true,
+      "purpose": "Effective settings. Composition values and safe defaults apply without it."
+    },
+    {
+      "capability": "Audit",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Accountable evidence. Evidence is kept for later delivery; transfers and adjudication are refused."
+    },
+    {
+      "capability": "Logging",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Technical diagnostics. Outcomes are unchanged without it."
+    },
+    {
+      "capability": "Observability",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Low-cardinality measures. Outcomes are unchanged without it."
+    },
+    {
+      "capability": "MessageQueue",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Event handoff. The outbox is kept and queries remain authoritative."
+    },
+    {
+      "capability": "Notifications",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Administrator notices. No notice is sent without it."
+    },
+    {
+      "capability": "Privacy",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Retention coordination and constraints. A host asserts 'none' only where no rule applies."
+    },
+    {
+      "capability": "LegalCompliance",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Qualified legal constraints. A selected unavailable constraint refuses the affected action."
+    },
+    {
+      "capability": "Policy",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Selected procedures for high-consequence actions. A host asserts 'none' only where no rule binds."
+    },
+    {
+      "capability": "Workflow",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Approval outcomes for selected procedures. A required unavailable outcome refuses the action."
+    },
+    {
+      "capability": "UI",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Accessible components. Screens only; headless operation is complete without it."
+    },
+    {
+      "capability": "SemanticPresentationTheme",
+      "contractVersion": "1",
+      "optional": true,
+      "purpose": "Semantic theme roles. Screens only."
+    }
+  ],
+  "publicExports": [
+    ".",
+    "./contracts",
+    "./server",
+    "./testing",
+    "./migrations",
+    "./tailwind.css"
+  ],
+  "ports": [
+    {
+      "port": "database",
+      "optional": false,
+      "purpose": "PostgreSQL pool for the owner schema"
+    },
+    {
+      "port": "clock",
+      "optional": false,
+      "purpose": "Current UTC"
+    },
+    {
+      "port": "resolveCaller",
+      "optional": true,
+      "purpose": "Caller assertion; required in managed mode"
+    },
+    {
+      "port": "decide",
+      "optional": true,
+      "purpose": "Access decision; required in managed mode"
+    },
+    {
+      "port": "scopes",
+      "optional": true,
+      "purpose": "Identity standing and directory facts; required in managed mode"
+    },
+    {
+      "port": "workloads",
+      "optional": true,
+      "purpose": "Verified workload context for server-only operations; required in managed mode"
+    },
+    {
+      "port": "procedure",
+      "optional": true,
+      "purpose": "Policy and Workflow outcomes, or an explicit none; required in managed mode"
+    },
+    {
+      "port": "constraints",
+      "optional": true,
+      "purpose": "Privacy and legal constraints, or an explicit none; required in managed mode"
+    },
+    {
+      "port": "settings",
+      "optional": true,
+      "purpose": "Effective settings"
+    },
+    {
+      "port": "evidence",
+      "optional": true,
+      "purpose": "Audit capture"
+    },
+    {
+      "port": "events",
+      "optional": true,
+      "purpose": "Event handoff"
+    },
+    {
+      "port": "notices",
+      "optional": true,
+      "purpose": "Notification requests"
+    },
+    {
+      "port": "diagnostics",
+      "optional": true,
+      "purpose": "Technical diagnostics"
+    },
+    {
+      "port": "signals",
+      "optional": true,
+      "purpose": "Measures"
+    }
+  ],
+  "providesPorts": [],
+  "integration": {
+    "composition": "composeSiteHosting",
+    "status": "Target contract. Implementation, real-provider evidence and acceptance remain outstanding."
+  }
+}
